@@ -1,0 +1,82 @@
+name: BDD Playwright Tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Select GitHub Environment"
+        required: true
+        default: "devurm"
+        type: choice
+        options:
+          - devurm
+
+      tag:
+        description: "Select BDD tag"
+        required: true
+        default: "@smoke"
+        type: choice
+        options:
+          - "@all"
+          - "@smoke"
+          - "@regression"
+          - "@negative"
+
+jobs:
+  bdd-tests:
+    name: Run BDD Tests
+    runs-on: ubuntu-latest
+    environment: ${{ github.event.inputs.environment }}
+
+    env:
+      CI: true
+      TEST_ENV: ${{ github.event.inputs.environment }}
+      TAG: ${{ github.event.inputs.tag }}
+
+      YC_BASE_URL: ${{ secrets.YC_BASE_URL }}
+      WAAS_BASE_URL: ${{ secrets.WAAS_BASE_URL }}
+      YC_USERNAME: ${{ secrets.YC_USERNAME }}
+      YC_PASSWORD: ${{ secrets.YC_PASSWORD }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps
+
+      - name: Print selected execution config
+        run: |
+          echo "Environment: $TEST_ENV"
+          echo "Tag: $TAG"
+          echo "YC_BASE_URL is configured: ${{ secrets.YC_BASE_URL != '' }}"
+          echo "WAAS_BASE_URL is configured: ${{ secrets.WAAS_BASE_URL != '' }}"
+
+      - name: Run BDD tests
+        run: |
+          if [ "$TAG" = "@all" ]; then
+            npm run test:bdd
+          else
+            npm run test:bdd -- --tags "$TAG"
+          fi
+
+      - name: Upload BDD reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bdd-report-${{ github.event.inputs.environment }}-${{ github.event.inputs.tag }}
+          path: |
+            reports/
+            cucumber-report.html
+            cucumber-report.json
+            playwright-report/
+          if-no-files-found: ignore
